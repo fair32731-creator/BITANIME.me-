@@ -75,18 +75,39 @@ jobs:
           set -euo pipefail
           python3 scripts/patch_android.py
 
-      - name: Build and verify installable Debug APK
+      - name: Build Debug APK and optional signed Release APK
         working-directory: app-source
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           chmod +x android/gradlew
-          (cd android && ./gradlew assembleDebug --no-daemon --stacktrace)
           mkdir -p dist-apks
+          (cd android && ./gradlew assembleDebug --no-daemon --stacktrace)
           cp android/app/build/outputs/apk/debug/app-debug.apk dist-apks/BitAnime-Pro-v56.0-Debug.apk
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose dist-apks/BitAnime-Pro-v56.0-Debug.apk
+
+          # Release signing runs only when the private key is stored in GitHub Actions Secrets.
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
+            python3 -c 'import os,base64; raw="".join(os.environ["KEYSTORE_BASE64"].split()); open("release.keystore","wb").write(base64.b64decode(raw, validate=True))'
+            (cd android && ./gradlew assembleRelease --no-daemon --stacktrace)
+            RAW_RELEASE="$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1 || true)"
+            test -n "$RAW_RELEASE"
+            "$BUILD_TOOLS/zipalign" -f -v -p 4 "$RAW_RELEASE" app-aligned.apk
+            KEY_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            "$BUILD_TOOLS/apksigner" sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks release.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEY_PASS" --out dist-apks/BitAnime-Pro-v56.0-Release-Signed.apk app-aligned.apk
+            "$BUILD_TOOLS/apksigner" verify --verbose dist-apks/BitAnime-Pro-v56.0-Release-Signed.apk
+          else
+            echo "Release signing skipped: add KEYSTORE_BASE64, KEYSTORE_PASSWORD and KEY_ALIAS (plus optional KEY_PASSWORD) as repository secrets."
+          fi
+
           test -s dist-apks/BitAnime-Pro-v56.0-Debug.apk
-          sha256sum dist-apks/BitAnime-Pro-v56.0-Debug.apk
+          ls -lh dist-apks/
+          sha256sum dist-apks/*.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
