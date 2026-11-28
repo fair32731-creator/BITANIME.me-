@@ -21,8 +21,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app-source
-          cat source_parts/part-*.bin > BitAnime-Pro-v56-source.tar.xz
-          test -s BitAnime-Pro-v56-source.tar.xz
+          : > BitAnime-Pro-v56-source.tar.xz
+          for part in source_parts/part-*.b64; do
+            test -s "$part"
+            base64 --decode "$part" >> BitAnime-Pro-v56-source.tar.xz
+          done
+          echo "2199ade16265afd95331d283501e0d23c27ec9f5fc2ad0fd7f1bd91e4115565a  BitAnime-Pro-v56-source.tar.xz" | sha256sum --check
           tar -tJf BitAnime-Pro-v56-source.tar.xz >/dev/null
           tar -xJf BitAnime-Pro-v56-source.tar.xz -C app-source
           test -s app-source/index.html
