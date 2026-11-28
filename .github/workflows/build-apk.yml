@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, master]
     paths:
-      - "BitAnime-Pro-v56-source.tar.xz"
+      - "source_parts/**"
 
 permissions:
   contents: read
@@ -20,8 +20,10 @@ jobs:
       - name: Extract sanitized project source
         run: |
           set -euo pipefail
-          test -s BitAnime-Pro-v56-source.tar.xz
           mkdir -p app-source
+          cat source_parts/part-*.bin > BitAnime-Pro-v56-source.tar.xz
+          test -s BitAnime-Pro-v56-source.tar.xz
+          tar -tJf BitAnime-Pro-v56-source.tar.xz >/dev/null
           tar -xJf BitAnime-Pro-v56-source.tar.xz -C app-source
           test -s app-source/index.html
           test ! -e app-source/signing/bitanime-release.keystore
